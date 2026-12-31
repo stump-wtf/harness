@@ -70,9 +70,11 @@ jobs:
 
       # The Gitea pipeline gates PRs and main, but a tag can be pushed at any
       # commit — so re-run the correctness gate here rather than releasing on
-      # trust, exactly as the Gitea release workflow does.
+      # trust, exactly as the Gitea release workflow does. `make test` is the
+      # repo's own gate, so the per-package limit comes from the Makefile's
+      # TESTTIMEOUT instead of go's 10m default.
       - name: Test
-        run: go test ./...
+        run: make test
 
       # Build and archive only. `.goreleaser.yaml`'s `release:` block targets
       # Gitea, so publishing from here is left to `gh` below; that keeps ONE
