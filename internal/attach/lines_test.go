@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/vt"
 
 	"github.com/stump-wtf/harness/internal/protocol"
+	"github.com/stump-wtf/harness/internal/testwait"
 )
 
 // countEmulators counts every emulator this package builds until the test
@@ -51,10 +52,15 @@ func (r *recorder) String() string {
 	return r.buf.String()
 }
 
-// waitForCond polls cond with a deadline.
+// waitForCond polls cond with a deadline sized for the load the runner is
+// under, the way this package's other integration waits are. 5s is what the
+// wait costs on an idle machine; `make race` runs this package beside every
+// other one under -race, where the same wait runs long — run 24923 failed
+// TestPipeRunDataPlaneHeapIsFlat on its thirteenth run against this fixed
+// deadline. See testwait.Budget.
 func waitForCond(t *testing.T, desc string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testwait.Budget(t, 5*time.Second))
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", desc)

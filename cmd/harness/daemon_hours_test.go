@@ -45,9 +45,19 @@ func (c *stubClock) Now() time.Time {
 
 func (c *stubClock) NewTicker(time.Duration) (<-chan time.Time, func()) { return c.ticks, func() {} }
 
+// waitUntil polls cond until it holds, on a budget testwait.Budget sizes for
+// the load the runner is under.
+//
+// The ask is 20s rather than the 5s these waits cost on an idle machine,
+// because Budget caps a wait at four times its ask and that cap is what
+// binds: the daemon quota tests wait on runs whose agent is this test binary
+// re-entered through TestMain, so each run spawns another copy of the largest
+// test binary in the repo, under -race. On run 24923 that copy did not finish
+// inside the 20s the old ask allowed, and three quota tests failed on a
+// runner that was merely busy.
 func waitUntil(t *testing.T, desc string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(testwait.Budget(t, 5*time.Second))
+	deadline := time.Now().Add(testwait.Budget(t, 20*time.Second))
 	for time.Now().Before(deadline) {
 		if cond() {
 			return

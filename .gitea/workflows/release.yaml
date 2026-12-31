@@ -65,10 +65,14 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      # ci.yaml gates PRs and main, but a tag can be pushed at any commit — so
-      # re-run the correctness gate here rather than releasing on trust.
+      # pipeline.yaml gates PRs and main, but a tag can be pushed at any commit
+      # — so re-run the correctness gate here rather than releasing on trust.
+      # `make test` is the repo's own gate, so the per-package limit comes from
+      # the Makefile's TESTTIMEOUT rather than a second copy of the number: a
+      # tag cut on a busy runner must not fail on go's 10m default the way the
+      # merge train did.
       - name: Test
-        run: go test ./...
+        run: make test
 
       - name: GoReleaser
         uses: goreleaser/goreleaser-action@v6

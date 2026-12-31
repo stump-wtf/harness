@@ -24,6 +24,7 @@ import (
 	"github.com/stump-wtf/harness/internal/core"
 	"github.com/stump-wtf/harness/internal/protocol"
 	"github.com/stump-wtf/harness/internal/supervisor"
+	"github.com/stump-wtf/harness/internal/testwait"
 )
 
 // sizeProbeScript polls its PTY dimensions, so a reading reflects the size the
@@ -109,7 +110,7 @@ func (r *sizeRig) drain() {
 func (r *sizeRig) wantSize(cols, rows int, what string) {
 	r.t.Helper()
 	want := strconv.Itoa(rows) + " " + strconv.Itoa(cols)
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testwait.Budget(r.t, 5*time.Second))
 	for time.Now().Before(deadline) {
 		r.mu.Lock()
 		got := r.seen.String()
@@ -210,7 +211,7 @@ func TestResizeReachesAppAsSIGWINCH(t *testing.T) {
 	time.Sleep(400 * time.Millisecond) // let the child install its trap
 
 	sess.Resize(200, 50) // the user drags the window wider
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testwait.Budget(t, 5*time.Second))
 	for time.Now().Before(deadline) {
 		r.mu.Lock()
 		got := r.seen.String()
@@ -259,7 +260,7 @@ func TestAttachDuringGuestStartupStillNotifies(t *testing.T) {
 
 	const want = "WINCH-40x150"
 	var got string
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(testwait.Budget(t, 20*time.Second))
 	for time.Now().Before(deadline) {
 		r.mu.Lock()
 		got = r.seen.String()

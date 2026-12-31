@@ -48,3 +48,21 @@ func TestGoflagsCheckGuard(t *testing.T) {
 		}
 	})
 }
+
+// The full-suite gates set their own per-package limit. Go's default of 10m
+// is close to what cmd/harness takes on a busy runner, and going over it
+// fails a merge train run that has nothing wrong with it.
+func TestGoGatesSetATestTimeout(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("make not available")
+	}
+	for _, gate := range []string{"test", "race"} {
+		out, err := exec.Command("make", "-C", filepath.Join("..", ".."), "-n", gate).CombinedOutput()
+		if err != nil {
+			t.Fatalf("make -n %s: %v\n%s", gate, err, out)
+		}
+		if !strings.Contains(string(out), " test -timeout ") {
+			t.Errorf("make %s leaves the per-package limit at go's default:\n%s", gate, out)
+		}
+	}
+}

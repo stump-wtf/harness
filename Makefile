@@ -1,6 +1,6 @@
 # harness — local dev Makefile.
 #
-# Mirrors .gitea/workflows/ci.yaml so what passes locally passes in CI.
+# Mirrors .gitea/workflows/pipeline.yaml so what passes locally passes in CI.
 # Common flows:
 #
 #   make              # build + check + test (the "did I break it" target)
@@ -122,12 +122,17 @@ goflags-check:
 	*-ldflags*) echo "goflags-check: -ldflags must not reach the go gate (GOFLAGS=$$GOFLAGS)"; exit 1;; \
 	esac
 
+# Per-package limit for the two full-suite gates. Go's default is 10m, and
+# cmd/harness alone takes 5 to 9 minutes in CI, so a busy runner turned a
+# healthy run into a "test timed out" panic. A real hang still fails, later.
+TESTTIMEOUT ?= 20m
+
 test: goflags-check
-	$(GO) test ./...
+	$(GO) test -timeout $(TESTTIMEOUT) ./...
 
 # -race needs CGO enabled.
 race: goflags-check
-	CGO_ENABLED=1 $(GO) test -race ./...
+	CGO_ENABLED=1 $(GO) test -timeout $(TESTTIMEOUT) -race ./...
 
 # Fuzz targets CI runs, as <package>:<target>. `go test -fuzz` takes one
 # target in one package per invocation, hence the loop. `make test` already
