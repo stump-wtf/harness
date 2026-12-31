@@ -454,7 +454,7 @@ notifications SHALL be ignored.
 
 When a session or its stream fails, the daemon SHALL reconnect with jittered
 exponential backoff: an initial delay of 1 second, doubling to a ceiling of 5
-minutes. The delay SHALL reset once a stream has stayed open for 5 minutes.
+minutes. The delay SHALL reset once a stream has stayed open for 1 minute.
 
 * When a stream drops within a live session, the daemon SHOULD reopen it with
   `Last-Event-ID`, if the server issued event IDs.
@@ -479,6 +479,13 @@ the daemon.
 - **WHEN** the server starts answering `401`
 - **THEN** the source is `error`, and the daemon retries no more often than once
   every 5 minutes
+
+#### Scenario: Streams cut after a healthy minute
+
+- **WHEN** a proxy closes an idle stream after it has stayed open for a minute
+  or more, repeatedly
+- **THEN** each drop retries at the 1-second base delay rather than climbing
+  toward the ceiling
 
 ### Requirement: Channel Catch-Up
 

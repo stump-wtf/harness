@@ -3,7 +3,7 @@ package channel
 // Backoff tests. The jitter direction and the reset condition are the two
 // things worth pinning, because both are promises made elsewhere: "retried no
 // more often than once every 5 minutes" is broken by downward jitter, and
-// "resets once a stream has stayed open for 5 minutes" is broken by resetting
+// "resets once a stream has stayed open for one minute" is broken by resetting
 // on a successful connect.
 //
 // Governing: ADR-0021; SPEC-0014 REQ "Channel Reconnection".
@@ -101,52 +101,48 @@ func TestResetNeedsAStreamThatStayedOpen(t *testing.T) {
 	}
 }
 
-// TestResetAccumulatesConsecutiveHealthyStreams is the regression guard for a
-// proxy that cancels idle streams at ~125 s. No single stream reaches the
-// 5-minute mark, and the old reset never fired, so the delay ratcheted to the
-// ceiling and the channel was down most of the time; the same streams,
-// counted together, must bring the base delay back.
-func TestResetAccumulatesConsecutiveHealthyStreams(t *testing.T) {
+// TestAnIdleCutStreamResetsTheBackoff is the regression guard for a proxy that
+// cancels idle streams at ~125 s. Each stream outlives the one-minute reset
+// threshold, so the drop after a healthy stream must retry at the base delay
+// rather than ratchet toward the ceiling and leave the channel down most of
+// the time.
+func TestAnIdleCutStreamResetsTheBackoff(t *testing.T) {
 	b := &Backoff{Rand: fixed(0)}
 	for i := 0; i < 6; i++ {
 		b.Next()
 	}
 	escalated := b.Next()
 
-	// Two 125-second streams: 250 s of credit, short of the 5-minute mark.
-	b.ResetAfter(125 * time.Second)
-	b.ResetAfter(125 * time.Second)
+	// Just short of the threshold does not count as a recovery.
+	b.ResetAfter(BackoffResetAfter - time.Second)
 	if got := b.Next(); got <= escalated {
-		t.Errorf("two healthy streams reset the backoff early: next delay %s", got)
+		t.Errorf("a %s stream reset the backoff early: next delay %s", BackoffResetAfter-time.Second, got)
 	}
-	// The third crosses it, and the delay comes home.
+	if got := b.Attempts(); got == 0 {
+		t.Error("a short stream reset attempts")
+	}
+
+	// The reported case: a stream read for ~125 s before the proxy cuts it.
 	b.ResetAfter(125 * time.Second)
+	if got := b.Attempts(); got != 0 {
+		t.Errorf("a 125 s healthy stream left attempts=%d, want 0", got)
+	}
 	if got := b.Next(); got != BackoffBase {
-		t.Errorf("three healthy 125 s streams did not reset the backoff: next delay %s", got)
+		t.Errorf("the drop after a 125 s healthy stream waited %s, want the %s base", got, BackoffBase)
 	}
 }
 
-// TestHardFailureClearsTheCredit: a failure that never opened a stream breaks
-// the run of consecutive healthy streams, so the credit the healthy streams
-// earned does not carry through a real outage.
-func TestHardFailureClearsTheCredit(t *testing.T) {
+// TestFailedAttemptDoesNotResetTheBackoff: an attempt that never opened a
+// stream retries as scheduled; it is not a healthy connection.
+func TestFailedAttemptDoesNotResetTheBackoff(t *testing.T) {
 	b := &Backoff{Rand: fixed(0)}
 	for i := 0; i < 6; i++ {
 		b.Next()
 	}
 	escalated := b.Next()
 
-	b.ResetAfter(125 * time.Second)
-	// A hard failure: nothing opened.
 	b.ResetAfter(0)
-	// Two more healthy streams: 250 s of fresh credit, still short.
-	b.ResetAfter(125 * time.Second)
-	b.ResetAfter(125 * time.Second)
 	if got := b.Next(); got <= escalated {
-		t.Errorf("the credit survived a hard failure: next delay %s", got)
-	}
-	b.ResetAfter(125 * time.Second)
-	if got := b.Next(); got != BackoffBase {
-		t.Errorf("the credit rebuilt after the outage did not reset the backoff: next delay %s", got)
+		t.Errorf("a failed attempt with no open stream reset the backoff: next delay %s", got)
 	}
 }

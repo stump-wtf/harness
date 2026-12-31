@@ -362,16 +362,15 @@ func (m *Manager) attempt(
 // only a long gap or a restart can outlast the re-rings; and "late" then means
 // one thing across the daemon rather than two numbers that drift.
 //
-// A flapping link is NOT immune. The backoff resets once 5 minutes of open
-// time has accumulated across consecutive healthy streams, so on a link that
-// opens and dies within seconds each time the credit accrues a few seconds a
-// flap, the ladder climbs past LateGrace within a few flaps, and from then on
-// each reconnect follows an outage longer than LateGrace and catches up —
+// A flapping link is NOT immune. The backoff resets once a single stream has
+// stayed open for a minute, so on a link that opens and dies within seconds
+// each time the ladder climbs past LateGrace within a few flaps, and from then
+// on each reconnect follows an outage longer than LateGrace and catches up —
 // about once per ceiling interval. A link whose proxy cuts idle streams after
-// a couple of minutes accumulates the 5 minutes in a few cycles and returns
-// to the base delay, so its outages stay under LateGrace and no catch-up
-// fires. REQ "Channel Catch-Up" asks for exactly the first behavior, read
-// literally; it is bounded by the ceiling and by on_overlap, not prevented.
+// a couple of minutes resets the ladder on every cycle and returns to the base
+// delay, so its outages stay under LateGrace and no catch-up fires. REQ
+// "Channel Catch-Up" asks for exactly the first behavior, read literally; it
+// is bounded by the ceiling and by on_overlap, not prevented.
 // Governing: SPEC-0014 REQ "Channel Catch-Up"; SPEC-0008 REQ "Missed Window
 // Handling".
 func (m *Manager) onConnected(ref string, src core.ChannelSource, firstDone *bool, downSince time.Time) {
