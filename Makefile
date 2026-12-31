@@ -1,6 +1,6 @@
 # harness — local dev Makefile.
 #
-# Mirrors .gitea/workflows/ci.yaml so what passes locally passes in CI.
+# Mirrors .gitea/workflows/pipeline.yaml so what passes locally passes in CI.
 # Common flows:
 #
 #   make              # build + check + test (the "did I break it" target)
