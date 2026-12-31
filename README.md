@@ -149,7 +149,7 @@ public copy, updated on every push.
 
 ```sh
 make check       # fmt + vet + test + race + fuzz (the CI gate)
-make test        # go test ./...
+make test        # go test ./..., TESTTIMEOUT per package (default 20m)
 make lint        # fmt + vet
 make fuzz        # fuzz targets for FUZZTIME each (default 30s)
 ```
