@@ -218,12 +218,18 @@ your shell and the service see different `XDG_*` variables, most often on
 macOS. Pin `HARNESS_SOCKET` to the same short path in both
 ([details](./run-as-a-service#the-client-has-to-find-the-socket)).
 
-## The daemon exits at startup with `bind: invalid argument`
+## The daemon or doctor says the socket path is too long
 
-The socket path is too long: about 104 bytes on macOS, 108 on Linux. It happens
-when `XDG_RUNTIME_DIR` or `XDG_STATE_HOME` points somewhere deeply nested. Set
-`HARNESS_SOCKET` (or `--socket`) to a short path, such as
+`harness` names the length itself: `socket path is too long: 115 bytes; the
+Unix sun_path limit on linux is 108 bytes including the trailing NUL, so the
+path must be at most 107 bytes`. The limit is 107 bytes of path on Linux and
+103 on macOS (`sun_path` is 108 and 104 bytes with the trailing NUL). It
+happens when `XDG_RUNTIME_DIR` or `XDG_STATE_HOME` points somewhere deeply
+nested. Set `HARNESS_SOCKET` (or `--socket`) to a short path, such as
 `~/.local/state/harness/harness.sock`.
+
+Binaries older than harness#318 fail the same way with a bare `bind: invalid
+argument` and no length in the message; the cause and the remedy are the same.
 
 ## Still stuck?
 
