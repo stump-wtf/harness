@@ -75,6 +75,9 @@ type Client struct {
 // wants is the subscription set (nil/empty for a one-shot CLI; ["events"] for a
 // reactive TUI).
 func Dial(socketPath, clientVersion string, wants []string) (*Client, error) {
+	if err := protocol.ValidateSocketPath(socketPath); err != nil {
+		return nil, err
+	}
 	raw, err := net.Dial("unix", socketPath)
 	if err != nil {
 		return nil, fmt.Errorf("client: dial %s: %w", socketPath, err)

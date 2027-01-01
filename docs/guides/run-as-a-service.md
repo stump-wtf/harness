@@ -298,9 +298,11 @@ export HARNESS_SOCKET="$HOME/.local/state/harness/harness.sock"
 Then add the same `HARNESS_SOCKET` to the unit (`Environment=`) or the plist
 (`EnvironmentVariables`).
 
-Keep the path short. A Unix socket path is limited to about 104 bytes on
-macOS and 108 on Linux, and a longer one makes the daemon exit at startup with
-`bind: invalid argument`.
+Keep the path short. A Unix socket path is limited to 107 bytes on Linux and
+103 on macOS (`sun_path` is 108 and 104 bytes including the trailing NUL); a
+longer one makes the daemon exit at startup with `socket path is too long:
+… bytes; the Unix sun_path limit on … is … bytes including the trailing NUL`
+instead of binding.
 
 ## Check it
 

@@ -208,7 +208,9 @@ func runDoctorWith(o verbOpts, notifyTest bool) int {
 			name:  "daemon",
 			level: cliui.LevelError,
 		}
-		if strings.Contains(daemonErr.Error(), "incompatible") {
+		if pathErr := protocol.ValidateSocketPath(o.socket); pathErr != nil {
+			row.detail = pathErr.Error()
+		} else if strings.Contains(daemonErr.Error(), "incompatible") {
 			row.detail = fmt.Sprintf("proto mismatch at %s (%v)", o.socket, daemonErr)
 			row.hint = "restart the daemon to pick up the new binary"
 		} else {

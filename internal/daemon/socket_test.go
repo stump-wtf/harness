@@ -18,6 +18,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -124,6 +125,35 @@ func TestListenClearsAStaleSocket(t *testing.T) {
 		t.Fatalf("Listen over a stale socket: %v", err)
 	}
 	srv.Close()
+}
+
+func TestListenRejectsOverlongSocketPath(t *testing.T) {
+	parent := filepath.Join(shortSocketDir(t), strings.Repeat("a", 100))
+	socket := filepath.Join(parent, "daemon.sock")
+	limit := 104
+	if runtime.GOOS == "linux" {
+		limit = 108
+	}
+
+	srv := NewServer(Options{SocketPath: socket, Version: "test"})
+	err := srv.Listen()
+	if err == nil {
+		srv.Close()
+		t.Fatal("Listen bound an overlong Unix socket path")
+	}
+	for _, want := range []string{
+		fmt.Sprintf("%d bytes", len(socket)),
+		fmt.Sprintf("%d bytes", limit),
+		"--socket",
+		"HARNESS_SOCKET",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Listen error = %q, want it to contain %q", err, want)
+		}
+	}
+	if _, statErr := os.Stat(parent); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("Listen created the parent directory before rejecting the path: %v", statErr)
+	}
 }
 
 // TestListenRefusesANonSocketPath: a misconfigured --socket used to delete
