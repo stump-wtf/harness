@@ -11,6 +11,8 @@ package observe
 // Boundary".
 //
 // @joestump-agent 01/01/2027 - Added with the provenance sampler (harness#1041).
+// @review-agent 01/01/2027 - A stream's session is sampled once more as its
+// stream ends (stump.wtf/harness#1073).
 
 import (
 	"fmt"
@@ -135,7 +137,7 @@ func TestProvenanceTakesTheFinalSampleWhenTheTranscriptIsDeleted(t *testing.T) {
 }
 
 // A stream is a delivery too, and its session is sampled in the workdir the
-// supervisor started the run in.
+// supervisor started the run in: at the delivery, and at the stream's end.
 func TestProvenanceIsSampledFromAStreamInTheRunsWorkdir(t *testing.T) {
 	prov := &recordingProvenance{}
 	ps := newFakeStream()
@@ -157,8 +159,44 @@ func TestProvenanceIsSampledFromAStreamInTheRunsWorkdir(t *testing.T) {
 	sink.Close()
 	waitStreamed(t, f.obs)
 
-	want := []string{fmt.Sprintf("deliver claude claude-code cc-live-1 %s %d", f.work, start.Unix())}
+	want := []string{
+		fmt.Sprintf("deliver claude claude-code cc-live-1 %s %d", f.work, start.Unix()),
+		fmt.Sprintf("idle claude claude-code cc-live-1 %s %d", f.work, start.Unix()),
+	}
 	if got := prov.recorded(); !equal(got, want) {
 		t.Errorf("provenance hooks = %v, want %v", got, want)
+	}
+}
+
+// Governing: SPEC-0007 REQ "Harvest Boundary": a harness without
+// harvest_trajectory contributes nothing from a stream either — neither at
+// the delivery nor, once it ends, as an idle sample.
+func TestProvenanceLeavesAStreamFromAHarnessWithoutHarvestAlone(t *testing.T) {
+	prov := &recordingProvenance{}
+	ps := newFakeStream()
+	f := newFixture(t, func(o *Options) {
+		o.Provenance = prov
+		o.StreamParser = func(h core.Harness) tail.StreamParser {
+			if h.Adapter != "claude-code" {
+				return nil
+			}
+			return ps
+		}
+	})
+	f.src.add(core.Harness{Name: "claude", Adapter: "claude-code", Workdir: f.work}, running(f.clock.Now()))
+
+	sink := f.obs.OpenStream("claude", 7)
+	sink.Line("meta cc-live-1")
+	waitClaimed(t, f.obs, "claude-code/cc-live-1")
+	sink.Line("tool Read")
+	sink.Close()
+	waitStreamed(t, f.obs)
+
+	if got := prov.recorded(); len(got) != 0 {
+		t.Errorf("provenance hooks = %v, want none", got)
+	}
+	// The stream itself is still delivered.
+	if st := f.obs.Stats(); st.StreamItems != 1 {
+		t.Errorf("StreamItems = %d, want 1", st.StreamItems)
 	}
 }

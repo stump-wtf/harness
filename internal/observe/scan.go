@@ -48,6 +48,9 @@ package observe
 // moment the session was read (readAt, #732), not the scan's start, so
 // activity written during a slow scan is delivered instead of dropped as
 // Unattributed (#710; regression tests in attribution_clock_test.go).
+//
+// @review-agent 01/01/2027 - The provenance idle hook has a form a stream
+// can call with a session it holds no observer state for (stump.wtf/harness#1073).
 
 import (
 	"context"
@@ -567,16 +570,26 @@ func (o *Observer) read(ctx context.Context, st *session, scopes []runtrace.Scop
 	}
 }
 
-// sampleDeliver and sampleIdle are the provenance hooks, when one is set.
+// sampleDeliver, sampleSessionIdle and sampleIdle are the provenance hooks,
+// when one is set.
 func (o *Observer) sampleDeliver(name, adapter string, meta tail.SessionMeta, now time.Time) {
 	if o.opts.Provenance != nil {
 		o.opts.Provenance.Deliver(name, adapter, meta, now)
 	}
 }
 
+// sampleSessionIdle is a session's last sample, keyed as its deliveries
+// were. A stream's session has no observer state to forget, so its idle
+// sample is taken directly, as the stream ends.
+func (o *Observer) sampleSessionIdle(name, adapter string, meta tail.SessionMeta, now time.Time) {
+	if o.opts.Provenance != nil {
+		o.opts.Provenance.Idle(name, adapter, meta, now)
+	}
+}
+
 func (o *Observer) sampleIdle(st *session, now time.Time) {
-	if o.opts.Provenance != nil && st.harness != "" {
-		o.opts.Provenance.Idle(st.harness, st.adapterKind, st.meta, now)
+	if st.harness != "" {
+		o.sampleSessionIdle(st.harness, st.adapterKind, st.meta, now)
 	}
 }
 

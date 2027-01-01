@@ -39,6 +39,8 @@ package observe
 // SPEC-0006 REQ "Run Correlation"; ADR-0007; ADR-0008.
 //
 // @joestump-agent 10/26/2026 - Added for stump.wtf/harness#995.
+// @review-agent 01/01/2027 - A stream's session gets its idle provenance
+// sample as the stream ends (stump.wtf/harness#1073).
 
 import (
 	"context"
@@ -51,6 +53,7 @@ import (
 	"github.com/stump-wtf/agent-trace/redact"
 	"github.com/stump-wtf/agent-trace/tail"
 
+	"github.com/stump-wtf/harness/internal/core"
 	"github.com/stump-wtf/harness/internal/runtrace"
 	"github.com/stump-wtf/harness/internal/supervisor"
 )
@@ -213,7 +216,28 @@ func (o *Observer) pumpStream(f *streamFeed) {
 		o.count(func(s *Stats) { s.StreamParseErrors++ })
 		o.log.Debug("agent observer: stream parse failed", "harness", f.harness, "run_id", f.runID, "err", err)
 	}
-	o.endStream(f, sess, now())
+	at := now()
+	o.endStream(f, sess, at)
+	// The run is over, and so is the session's stream. The ended claim hands
+	// the session back to the poller floored at this instant (issue #995), so
+	// nothing this run printed is ever delivered by a read: no forget() would
+	// take the session's last sample. It is taken here, in the directory the
+	// deliveries named (SPEC-0007 REQ "Session Git Provenance").
+	if h.HarvestTrajectory && sess.ID != "" {
+		o.sampleSessionIdle(f.harness, h.TrajectoryKind(), provenanceMeta(h, sess), at)
+	}
+}
+
+// provenanceMeta is a stream's session as the provenance sampler keys it:
+// in the run's workdir when the stream's records name none. The supervisor
+// started the run in the harness's workdir, and the stream is what it
+// printed there: that is where the session works, whatever its records say
+// of themselves.
+func provenanceMeta(h core.Harness, meta tail.SessionMeta) tail.SessionMeta {
+	if meta.Cwd == "" {
+		meta.Cwd = supervisor.Workdir(h)
+	}
+	return meta
 }
 
 // drain consumes a feed nobody is parsing, so the run's reader never stalls
@@ -257,13 +281,7 @@ func (o *Observer) publishStream(f *streamFeed, sess tail.SessionMeta, now func(
 	o.publish([]Event{out})
 	o.count(func(s *Stats) { s.StreamItems++ })
 	if h.HarvestTrajectory {
-		if meta.Cwd == "" {
-			// The supervisor started this run in the harness's workdir, and
-			// the stream is what it printed there: that is where the session
-			// works, whatever its records say of themselves.
-			meta.Cwd = supervisor.Workdir(h)
-		}
-		o.sampleDeliver(f.harness, h.TrajectoryKind(), meta, observed)
+		o.sampleDeliver(f.harness, h.TrajectoryKind(), provenanceMeta(h, meta), observed)
 	}
 }
 
