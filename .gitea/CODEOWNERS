@@ -1,0 +1,8 @@
+# Who reviews this repository's pull requests. Gitea requests these
+# owners on every new pull request; a requested owner who has not
+# answered holds the merge. Every matching line's owners are requested.
+# Patterns are anchored Go regular expressions, not globs. From the repo
+# factory (terraform-gitea-repository ADR-0001); change it by pull request.
+
+.* @review-agent
+\.gitea/.* @joestump
