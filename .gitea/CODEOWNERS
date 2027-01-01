@@ -5,4 +5,3 @@
 # factory (terraform-gitea-repository ADR-0001); change it by pull request.
 
 .* @review-agent
-\.gitea/.* @joestump
