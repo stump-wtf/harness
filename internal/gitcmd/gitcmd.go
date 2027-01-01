@@ -11,6 +11,8 @@ package gitcmd
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -53,9 +55,22 @@ func Raw(dir string, args ...string) ([]byte, error) {
 // stderr carried on the error. Read-only commands use this so a warning on
 // stderr cannot pollute a parsed ref.
 func Output(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	return OutputEnv(context.Background(), dir, nil, args...)
+}
+
+// OutputEnv is Output with a context and the child's environment set
+// explicitly; env nil inherits the caller's, as exec does. A reader of a
+// working directory it does not own passes a minimal environment, so
+// nothing inherited (a GIT_DIR, a prompt hook) can turn a read into a
+// prompt, a credential helper call or a network fetch, and cancels with
+// its context when git will not come back.
+func OutputEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	if dir != "" {
 		cmd.Dir = dir
+	}
+	if env != nil {
+		cmd.Env = env
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -68,4 +83,16 @@ func Output(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, msg)
 	}
 	return strings.TrimSpace(stdout.String()), nil
+}
+
+// ExitCode reports the status git exited with, or -1 when the failure was
+// not a git exit (no such binary, a directory that does not exist). A
+// caller that tells "detached" from "broken" by status uses this, never a
+// message: git localises its messages and changes their wording.
+func ExitCode(err error) int {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	return -1
 }

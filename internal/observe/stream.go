@@ -256,6 +256,15 @@ func (o *Observer) publishStream(f *streamFeed, sess tail.SessionMeta, now func(
 	}
 	o.publish([]Event{out})
 	o.count(func(s *Stats) { s.StreamItems++ })
+	if h.HarvestTrajectory {
+		if meta.Cwd == "" {
+			// The supervisor started this run in the harness's workdir, and
+			// the stream is what it printed there: that is where the session
+			// works, whatever its records say of themselves.
+			meta.Cwd = supervisor.Workdir(h)
+		}
+		o.sampleDeliver(f.harness, h.TrajectoryKind(), meta, observed)
+	}
 }
 
 // claimStream records that run f holds the session m names, so the poller

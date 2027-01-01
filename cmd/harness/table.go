@@ -215,6 +215,11 @@ func defaultColumnWidths(headers []string, budget, nameWidth int) (widths []int,
 		"FOR":        9,
 		"LAST EVENT": 10,
 		"FIRED":      6,
+		// `harness distill scan` (SPEC-0007): HEAD is git's twelve-character
+		// abbreviation of a commit id and AUTHORED is yes or no, so the
+		// workdir and the origin keep the width these would otherwise take.
+		"HEAD":     12,
+		"AUTHORED": 8,
 	}
 	widths = make([]int, n)
 	truncate = make([]bool, n)

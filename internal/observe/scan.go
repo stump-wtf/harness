@@ -100,6 +100,12 @@ type session struct {
 	lastTS    time.Time // newest item timestamp read from the session
 	pinEnded  time.Time // the session's EndedAt when its watermark last held
 	checkedAt time.Time // when a full-parse stall check last ran
+
+	// harness and adapterKind are the harness the last delivered events
+	// were attributed to, and its trajectory kind: whose provenance to
+	// sample as the session goes idle. Empty until something was delivered.
+	harness     string
+	adapterKind string
 }
 
 // tombstone remembers a forgotten session. cursor is where its reads had got
@@ -131,6 +137,9 @@ type target struct {
 	hasWorkdir bool
 	// runStart is the current (latest) run's start, zero if it never ran.
 	runStart time.Time
+	// harvest is whether the harness opted into trajectory harvest; only
+	// then does it contribute provenance (SPEC-0007 REQ "Harvest Boundary").
+	harvest bool
 }
 
 // source is one agent-trace store, shared by every harness that writes to it.
@@ -265,6 +274,7 @@ func (o *Observer) targets() ([]runtrace.Scope, map[string]*target, []string) {
 		if !t.hasWorkdir {
 			t.scope.Workdir = o.opts.DaemonDir
 		}
+		t.harvest = h.HarvestTrajectory
 		if w, ok := runWindow(snap, o.opts.Since); ok {
 			t.scope.Runs = []runtrace.Window{w}
 			// Only the latest run is known here, so everything before it is
@@ -428,6 +438,7 @@ func (o *Observer) read(ctx context.Context, st *session, scopes []runtrace.Scop
 			// consumer reports as collection errors (SPEC-0013 REQ-6). Forget
 			// it now, with a tombstone, so a reappearance cannot replay.
 			o.log.Debug("agent observer: session gone", "session", st.id)
+			o.sampleIdle(st, now)
 			o.tombstones[st.id] = tombstone{at: now}
 			delete(o.sessions, st.id)
 			return
@@ -547,6 +558,26 @@ func (o *Observer) read(ctx context.Context, st *session, scopes []runtrace.Scop
 		events = append(events, ev)
 	}
 	o.publish(events)
+	// The directory is sampled as the events are delivered (SPEC-0007 REQ
+	// "Session Git Provenance"), by a harness that opted into harvest; the
+	// harness is remembered for the idle sample.
+	if t.harvest {
+		st.harness, st.adapterKind = name, t.scope.Adapter
+		o.sampleDeliver(name, t.scope.Adapter, meta, readAt)
+	}
+}
+
+// sampleDeliver and sampleIdle are the provenance hooks, when one is set.
+func (o *Observer) sampleDeliver(name, adapter string, meta tail.SessionMeta, now time.Time) {
+	if o.opts.Provenance != nil {
+		o.opts.Provenance.Deliver(name, adapter, meta, now)
+	}
+}
+
+func (o *Observer) sampleIdle(st *session, now time.Time) {
+	if o.opts.Provenance != nil && st.harness != "" {
+		o.opts.Provenance.Idle(st.harness, st.adapterKind, st.meta, now)
+	}
 }
 
 // fetch reads what st gained since the last successful fetch, in seq order.
@@ -646,6 +677,7 @@ func merge(events []classify.Event, marks []classify.Mark) []item {
 func (o *Observer) forget(now time.Time) {
 	for id, st := range o.sessions {
 		if now.Sub(st.lastSeen) > o.opts.ForgetAfter {
+			o.sampleIdle(st, now)
 			tb := tombstone{at: now}
 			if !st.baseline {
 				// A session never read successfully, or rewritten and not yet

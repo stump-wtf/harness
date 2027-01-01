@@ -136,6 +136,7 @@ func newRootCmd() *cobra.Command {
 		newCaptureCmd(g),
 		newMcpCmd(g),
 		newSkillsCmd(g),
+		newDistillCmd(g),
 		newStableCmd(g),
 		newAgentCmd(g),
 		newDoctorCmd(g),

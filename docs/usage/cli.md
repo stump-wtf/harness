@@ -492,6 +492,34 @@ full-screen prompt that repaints in place never scrolls, so it never reaches
 the log. When a screen has never received any output, `capture` answers
 `no screen` rather than pretending it is blank.
 
+## Distill (`harness distill`)
+
+```sh
+harness distill scan          # every session git provenance record
+harness distill scan --json   # the whole reply, for the distill pipeline
+```
+
+`distill scan` prints what the daemon recorded of where each harvested session
+worked (SPEC-0007 REQ "Session Git Provenance"): for every working directory a
+session's transcript reported, the `origin` remote URL with its credentials
+stripped, and each (branch, HEAD) pair the directory showed while the session
+was live — one row per pair. A pair is `AUTHORED` only when its HEAD first
+appeared during the session: the branch a session started on was work already
+there, not work the session did. The daemon samples the directory with local,
+read-only git as it delivers the session's events and once more as the session
+goes idle. A directory that is not a repository has a record with neither an
+origin nor a pair, and a record outlives its directory.
+
+Only a harness with `harvest_trajectory = true` is sampled: a harness that did
+not opt into harvest contributes nothing here either (SPEC-0007 REQ "Harvest
+Boundary"). `--json` is the contract — `generated_at`, then `sessions[]` of
+`harness`, `session_id`, `adapter`, `workdir`, `origin`, `first_seen_at`,
+`last_seen_at` and `pairs[]` of `branch`, `head`, `authored`, `first_seen_at`,
+`last_seen_at`, every time RFC 3339 in UTC. No form of the output carries a
+credential: the origin is stripped before the daemon stores it. Against a
+daemon older than the verb, `distill scan` names the proto it needs; restart
+the daemon on this version.
+
 ## MCP server (`harness mcp`)
 
 ```sh

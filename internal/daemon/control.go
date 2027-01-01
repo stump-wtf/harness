@@ -89,6 +89,8 @@ func (c *conn) handleControl(payload []byte) {
 		c.respond(req, c.opSkillsStatus())
 	case protocol.OpCapture:
 		c.opCapture(req)
+	case protocol.OpDistillScan:
+		c.opDistillScan(req)
 	default:
 		_ = c.pc.WriteError(req.ID, protocol.ErrUnknownOp, "unknown op %q", req.Op)
 	}

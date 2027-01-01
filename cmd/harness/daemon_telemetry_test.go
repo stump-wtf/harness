@@ -132,7 +132,7 @@ export_telemetry = true
 	if err != nil || res == nil {
 		t.Fatalf("resolve: %v %v", res, err)
 	}
-	obsOpts := daemonObserverOptions()
+	obsOpts := daemonObserverOptions(nil)
 	obsOpts.PollInterval = 10 * time.Millisecond
 	obs := startDaemonObserver(mgr, obsOpts)
 	t.Cleanup(obs.Stop)
@@ -239,7 +239,7 @@ func TestDaemonTelemetryAbsentMeansNothing(t *testing.T) {
 	if err != nil || res != nil {
 		t.Fatalf("resolve = %v, %v; want nothing at all", res, err)
 	}
-	obsOpts := daemonObserverOptions()
+	obsOpts := daemonObserverOptions(nil)
 	obsOpts.PollInterval = 10 * time.Millisecond
 	obs := startDaemonObserver(mgr, obsOpts)
 	t.Cleanup(obs.Stop)

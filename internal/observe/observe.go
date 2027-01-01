@@ -166,6 +166,11 @@ type Options struct {
 	// in; such a harness is a possible author of sessions there, never an
 	// attributed one (default os.Getwd()).
 	DaemonDir string
+	// Provenance receives the session git provenance hooks: a sample of the
+	// session's working directory at every delivery of its events, and a
+	// final one as the session is forgotten. Only harnesses that opted into
+	// harvest (SPEC-0007 REQ "Harvest Boundary") are sampled. Nil for none.
+	Provenance Provenance
 
 	// Sources resolves a harness's agent-trace stores (default
 	// runtrace.Sources). A seam for hermetic tests.
@@ -327,6 +332,17 @@ type Observer struct {
 	streams   map[string]*streamFeed
 	claimsMu  sync.Mutex
 	claims    map[string]claim
+}
+
+// Provenance is the seam to the session git provenance sampler: the
+// observer names the session's working directory as it delivers the
+// session's events, and once more, as idle, as it forgets the session.
+// Neither call may block on the read; the sampler runs it elsewhere.
+//
+// Governing: SPEC-0007 REQ "Session Git Provenance".
+type Provenance interface {
+	Deliver(harness, adapter string, meta tail.SessionMeta, now time.Time)
+	Idle(harness, adapter string, meta tail.SessionMeta, now time.Time)
 }
 
 // New builds an observer over src. Start runs it.
