@@ -6,12 +6,42 @@ package protocol
 // runtime dir — filesystem permissions are the local access control).
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // SocketMode is the required permission on the control/data socket (ADR-0008).
 const SocketMode = 0o600
+
+const (
+	linuxUnixSocketPathLimit  = 108
+	darwinUnixSocketPathLimit = 104
+)
+
+// ValidateSocketPath checks that a filesystem Unix socket path fits in
+// sun_path, including its trailing NUL. net.Listen otherwise reports this as an
+// opaque "bind: invalid argument".
+func ValidateSocketPath(path string) error {
+	return validateSocketPath(path, runtime.GOOS)
+}
+
+func validateSocketPath(path, goos string) error {
+	var limit int
+	switch goos {
+	case "linux":
+		limit = linuxUnixSocketPathLimit
+	case "darwin":
+		limit = darwinUnixSocketPathLimit
+	default:
+		return nil
+	}
+	if len(path) < limit {
+		return nil
+	}
+	return fmt.Errorf("socket path is too long: %d bytes; Unix sun_path limit on %s is %d bytes including the trailing NUL; use --socket or HARNESS_SOCKET pointing at a shorter path", len(path), goos, limit)
+}
 
 // fallbackDirMode is the permission on the fallback directory that holds the
 // socket when there is no $XDG_RUNTIME_DIR (ADR-0008: 0700).

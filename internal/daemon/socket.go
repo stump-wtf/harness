@@ -178,6 +178,9 @@ func clearStaleSocket(path string) error {
 // over the live one's on the way out. Listen still runs the same probe, since
 // a daemon can appear between the two.
 func CheckSocketFree(path string) error {
+	if err := protocol.ValidateSocketPath(path); err != nil {
+		return err
+	}
 	fi, err := os.Lstat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -207,6 +210,9 @@ func CheckSocketFree(path string) error {
 // still the current one — which reads as "the server is shutting down" and
 // stops the accept loop for good.
 func (s *Server) bind() error {
+	if err := protocol.ValidateSocketPath(s.socketPath); err != nil {
+		return err
+	}
 	// A watchdog tick that raced Close must not create a socket at all: the
 	// done check further down drops it again, but in between a starting
 	// daemon would probe a listener that never accepts and refuse to start.
