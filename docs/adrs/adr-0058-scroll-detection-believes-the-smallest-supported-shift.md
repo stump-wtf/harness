@@ -3,7 +3,7 @@ status: proposed
 date: 2026-10-29
 decision-makers: []
 extends: [ADR-0007]
-related: [ADR-0040]
+related: [ADR-0040, ADR-0057, ADR-0059]
 ---
 
 # ADR-0058: Scroll detection believes only the smallest shift its rows can support — the durable log never re-prints a row that is still on screen
@@ -94,6 +94,20 @@ frame that moved nothing claim a scroll.** `scrollCount` now, in order:
   choosing between them is the maintainer's call. The band is pinned by
   `TestScrollCountEvidenceBandPinsTheTrade` so the reported 0 is not read as
   a detector bug.
+- The rule composes with ADR-0059's bottom-row exemption rather than replacing
+  it, as that record asks: the evidence bar counts the band `prev[k:]`, not
+  only the rows the comparison reads, so the exemption relaxes what a match
+  requires without letting a shift be believed from less displacement, and a
+  believed shift is never supported by the exempt row alone. One shape of
+  #1021 survives the two rules together, and it is the exemption's price,
+  which ADR-0059 already states: a frame that redrew only the bottom row on
+  periodic content has every other row in place, so rule 1 does not catch it,
+  and the smallest believed shift is the period itself. Measured on a nine-row
+  screen of period-two separators over a status line, a status tick re-emits
+  two rows that are still on screen (`main` re-emits six); on period-one
+  content it re-emits one (`main`: seven). Rule 1's "nothing moved" is exact
+  for a frame that changed no row, and one row short for a frame that redrew
+  only the exempt row.
 - The no-scroll frame now costs one scan over the screen's rows before the
   shift loop runs; it short-circuits on the first row that differs, which is
   the first row for any real scroll.
