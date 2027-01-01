@@ -4,6 +4,11 @@ package protocol
 // $XDG_RUNTIME_DIR/harness.sock); ADR-0008 (socket mode 0600, or a 0700 dir
 // fallback under $XDG_STATE_HOME/harness/ on systems without a per-user
 // runtime dir — filesystem permissions are the local access control).
+//
+// @review-agent 01/01/2027 - ValidateSocketPath's message (harness#318)
+//   now names the longest path that fits too: at the boundary (a 108-byte
+//   path on Linux) "too long: 108 bytes; limit 108 bytes" reads as a
+//   contradiction, and the boundary is the case users hit first.
 
 import (
 	"fmt"
@@ -40,7 +45,7 @@ func validateSocketPath(path, goos string) error {
 	if len(path) < limit {
 		return nil
 	}
-	return fmt.Errorf("socket path is too long: %d bytes; Unix sun_path limit on %s is %d bytes including the trailing NUL; use --socket or HARNESS_SOCKET pointing at a shorter path", len(path), goos, limit)
+	return fmt.Errorf("socket path is too long: %d bytes; the Unix sun_path limit on %s is %d bytes including the trailing NUL, so the path must be at most %d bytes; use --socket or HARNESS_SOCKET pointing at a shorter path", len(path), goos, limit, limit-1)
 }
 
 // fallbackDirMode is the permission on the fallback directory that holds the
