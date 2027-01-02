@@ -177,7 +177,13 @@ const (
 	// with unknown_op, which the CLI reports instead of pretending the
 	// harness is out of service; an older client ignores the Drain field
 	// and still sees the hold on hold_reasons.
-	ProtoMinor = 32
+	//
+	// ProtoMinor 33 added OpDistillScan and DistillScanData, the session
+	// git provenance `harness distill scan --json` reads (SPEC-0007 slice 1;
+	// stump.wtf/harness#1041). Additive only: a read op with no new request
+	// fields; an older daemon answers unknown_op, which the CLI reports as
+	// a daemon to restart.
+	ProtoMinor = 33
 )
 
 // ProtoVersion is the "major.minor" string carried in HELLO.
@@ -291,6 +297,12 @@ const (
 	// with unknown_op.
 	OpDrain   Op = "drain"
 	OpUndrain Op = "undrain"
+
+	// OpDistillScan returns every recorded session git provenance record
+	// (SPEC-0007 REQ "Session Git Provenance"): the origin remote URL with
+	// credentials stripped, and each (branch, HEAD) pair a harvested
+	// session's working directory showed, for `harness distill scan`.
+	OpDistillScan Op = "distill_scan"
 )
 
 // ControlReq is a control-plane request. ID correlates the response; Name
@@ -492,6 +504,46 @@ type SkillRepoStatus struct {
 // SkillsStatusData is the skills_status response.
 type SkillsStatusData struct {
 	Repos []SkillRepoStatus `json:"repos"`
+}
+
+// ---- Distill (SPEC-0007 REQ "Session Git Provenance") ---------------------
+
+// DistillScanData is the distill_scan response: every provenance record the
+// daemon's store holds. GeneratedAt is when the daemon answered (RFC 3339).
+type DistillScanData struct {
+	GeneratedAt string             `json:"generated_at"`
+	Sessions    []ProvenanceRecord `json:"sessions"`
+}
+
+// ProvenanceRecord is one harvested session's working directory: where the
+// repository came from, and every (branch, HEAD) pair the directory showed
+// while the session was live. A directory that is not a repository has a
+// record with no origin and no pairs; a record outlives its directory.
+type ProvenanceRecord struct {
+	Harness   string `json:"harness"`
+	SessionID string `json:"session_id"`
+	Adapter   string `json:"adapter,omitempty"`
+	Workdir   string `json:"workdir"`
+	// Origin is the origin remote URL with its credentials stripped, empty
+	// when the repository has none or the directory is not a repository.
+	Origin string `json:"origin,omitempty"`
+	// FirstSeenAt and LastSeenAt are when the directory was first and last
+	// sampled for this session (RFC 3339).
+	FirstSeenAt string           `json:"first_seen_at"`
+	LastSeenAt  string           `json:"last_seen_at"`
+	Pairs       []ProvenancePair `json:"pairs"`
+}
+
+// ProvenancePair is one distinct (branch, HEAD) a session's working
+// directory showed. Branch is empty on a detached HEAD. Authored holds only
+// when the HEAD first appeared during the session: a branch the session
+// was parked on is recorded, not authored.
+type ProvenancePair struct {
+	Branch      string `json:"branch,omitempty"`
+	Head        string `json:"head"`
+	Authored    bool   `json:"authored"`
+	FirstSeenAt string `json:"first_seen_at"`
+	LastSeenAt  string `json:"last_seen_at"`
 }
 
 // SkillAttribution is one resolved skill name: where the winning copy

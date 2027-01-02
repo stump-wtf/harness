@@ -130,6 +130,10 @@ func run(verb string, o verbOpts) error {
 		// Trigger sources are global-config only (SPEC-0014 REQ "Channel
 		// Source Table"), so, like jobs, never project-scoped.
 		return withClient(o, nil, cmdTriggers)
+	case "distill scan":
+		// The daemon's own records, never project-scoped (SPEC-0007 REQ
+		// "Session Git Provenance").
+		return withClient(o, nil, cmdDistillScan)
 	case "profiles":
 		return withClient(o, nil, cmdProfiles)
 	case "use-profile":

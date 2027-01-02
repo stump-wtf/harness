@@ -441,7 +441,7 @@ func TestDaemonNotifyFiresOnLoopStop(t *testing.T) {
 		ID: "live", Created: now, Updated: now,
 		Messages: []rt.CrushMessage{{Role: "user", At: now, Parts: `[{"type":"text","data":{"text":"triage harness#383"}}]`}},
 	})
-	obsOpts := daemonObserverOptions()
+	obsOpts := daemonObserverOptions(nil)
 	obsOpts.PollInterval = 10 * time.Millisecond
 	obs := startDaemonObserver(mgr, obsOpts)
 	t.Cleanup(obs.Stop)

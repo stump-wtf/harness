@@ -35,11 +35,13 @@ import (
 	"github.com/stump-wtf/harness/internal/loopguard"
 	"github.com/stump-wtf/harness/internal/notify"
 	"github.com/stump-wtf/harness/internal/observe"
+	"github.com/stump-wtf/harness/internal/provenance"
 	"github.com/stump-wtf/harness/internal/quota/feed"
 	"github.com/stump-wtf/harness/internal/remote"
 	"github.com/stump-wtf/harness/internal/runusage"
 	"github.com/stump-wtf/harness/internal/scheduler"
 	"github.com/stump-wtf/harness/internal/stallguard"
+	"github.com/stump-wtf/harness/internal/store"
 	"github.com/stump-wtf/harness/internal/supervisor"
 	"github.com/stump-wtf/harness/internal/telemetry"
 	"github.com/stump-wtf/harness/internal/trigger/source"
@@ -102,9 +104,9 @@ func daemonManagerOptionsFor(reg *attach.Registry, o daemonOpts) supervisor.Mana
 // daemonManagerOptions, so the wiring test drives the observer the daemon
 // builds and shrinks only its poll interval.
 //
-// Governing: issue #390.
-func daemonObserverOptions() observe.Options {
-	return observe.Options{}
+// Governing: issue #390; SPEC-0007 REQ "Session Git Provenance".
+func daemonObserverOptions(prov observe.Provenance) observe.Options {
+	return observe.Options{Provenance: prov}
 }
 
 // startDaemonObserver builds the agent event observer over the daemon's own
@@ -419,6 +421,19 @@ func runDaemon(o daemonOpts) {
 		os.Exit(1)
 	}
 
+	// ADR-0037: the single SQLite store, opened and migrated before the
+	// supervisor exists. A database ahead of this binary, a failed check and
+	// a failed migration refuse the start, naming the way back; nothing is
+	// recreated in its place. Today it carries session git provenance
+	// (SPEC-0007); #1040 moves state.json and the run ledger into it.
+	st, err := store.Open(context.Background(), store.OpenOptions{Path: store.DefaultPath()})
+	if err != nil {
+		log.Error("refusing to start", "err", err)
+		signalDetached('e')
+		os.Exit(1)
+	}
+	log.Info("store opened", "path", st.Path(), "schema_version", st.Version())
+
 	// The attach data plane: one Mux (x/vt emulator + scrollback ring) per
 	// harness, lazily created. The Manager tees each harness's raw PTY output
 	// into its Mux via the ExtraOut hook, alongside the durable log (ADR-0003/
@@ -473,7 +488,12 @@ func runDaemon(o daemonOpts) {
 	// is judged on what its agent wrote. Restore has already restored the
 	// parks, so admission refuses a parked harness from the first start. The
 	// observer's poll loop starts below, once every subscriber has attached.
-	observer := newDaemonObserver(mgr, daemonObserverOptions())
+	// The provenance sampler reads a harvested session's working directory
+	// as the observer delivers its events (SPEC-0007 REQ "Session Git
+	// Provenance"), on its own goroutine: no scan or stream ever waits on git.
+	provSampler := provenance.New(provenance.Options{Store: st.Provenance(), Logger: log.Default()})
+	provSampler.Start()
+	observer := newDaemonObserver(mgr, daemonObserverOptions(provSampler))
 	// A structured one-shot's stream reaches the fan-out through this seam,
 	// installed before Autostart so the boot's first run has somewhere to put
 	// its stream (issue #995).
@@ -521,6 +541,7 @@ func runDaemon(o daemonOpts) {
 		Scheduler:  sched,
 		Notifier:   notifier.d,
 		Triggers:   sources,
+		Provenance: st.Provenance(),
 		SocketPath: o.socketPath,
 		ConfigPath: o.configPath,
 		Version:    buildinfo.Version,
@@ -694,6 +715,10 @@ func runDaemon(o daemonOpts) {
 	stopDaemonQuota(quotaFeed, mgr)
 	// Before the Manager closes: the observer reads its snapshots.
 	observer.Stop()
+	// After the observer, so its last deliveries are sampled; the sampler
+	// stops the read in flight and the records stand as their last samples
+	// left them.
+	provSampler.Stop()
 	sessionGuard.Close()
 	mgr.SetSessionGuard(nil)
 	healthProber.Close()
@@ -719,6 +744,11 @@ func runDaemon(o daemonOpts) {
 	}
 	srv.Close()
 	mgr.Close()
+	// Last: nothing writes to the store once the Manager has closed, and the
+	// last connection checkpoints the WAL away.
+	if err := st.Close(); err != nil {
+		log.Warn("closing store failed", "err", err)
+	}
 	stopDaemonPprof(pprofSrv)
 	<-telemetryDone
 }

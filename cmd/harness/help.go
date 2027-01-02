@@ -57,6 +57,7 @@ var helpText = struct {
 		{"logs NAME [--lines N] [--follow] [--raw] [--run N]", "show what a harness's latest run (or run N) did"},
 		{"jobs", "list triggered harnesses: sources, next run, last run, consecutive failures"},
 		{"triggers", "list trigger sources: state, last event and error, counters, harnesses"},
+		{"distill scan [--json]", "print every session git provenance record: origin (credentials stripped), and each (branch, HEAD) pair, authored only when new in the session"},
 		{"trigger NAME [--wait] [--event FILE]", "run a triggered harness now (on_overlap applies); --wait exits with its exit code; --event replays an event envelope"},
 		{"runs [NAME...] [--since D] [--outcome O]", "show run history from the run ledger"},
 		{"profiles", "list profiles (active one flagged)"},

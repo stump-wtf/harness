@@ -42,13 +42,16 @@ const ttyBudget = int(float64(80) * tableWidthRatio)
 const minReadable = 3
 
 // productionHeaders are the header sets the CLI renders. Keep in step with
-// printHarnessTable (verbs.go) and printJobsTable (jobs.go) — a column added
-// there and not here leaves that table unguarded, which is the gap this file
-// exists to close.
+// printHarnessTable (verbs.go), printJobsTable (jobs.go) and
+// printProvenanceTable (distill.go) — a column added there and not here
+// leaves that table unguarded, which is the gap this file exists to close.
 var productionHeaders = map[string][]string{
 	"list": {"NAME", "STATE", "SCHEDULE", "NEXT", "RESTARTS", "DESCRIPTION"},
 	"jobs": {"NAME", "STATE", "SCHEDULE", "NEXT", "LAST RUN", "FAILS"},
 	"runs": runsHeaders(false),
+	// HEAD and AUTHORED are fixed columns, so the five others share what
+	// is left of the budget.
+	"distill": {"HARNESS", "SESSION", "WORKDIR", "BRANCH", "HEAD", "AUTHORED", "ORIGIN"},
 }
 
 // resolveProductionWidths lays out one production header set at an 80-column

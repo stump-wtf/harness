@@ -64,8 +64,11 @@ type Server struct {
 	// skills is the skill serving manager, nil when no skill repo is
 	// declared (skills.go). It owns the serving clones' FTS5 index and the
 	// retrieval-count store (SPEC-0007).
-	skills     *skillserve.Manager
-	skillsMu   sync.Mutex
+	skills   *skillserve.Manager
+	skillsMu sync.Mutex
+	// provenance is the store's provenance part behind distill_scan, nil
+	// when the daemon runs without a store (distill.go).
+	provenance ProvenanceSource
 	socketPath string
 	configPath string
 	version    string
@@ -147,7 +150,12 @@ type Options struct {
 	Triggers TriggerSources
 	// Skills is the skill serving manager (SPEC-0007), nil when no skill repo
 	// is declared. Optional.
-	Skills     *skillserve.Manager
+	Skills *skillserve.Manager
+	// Provenance is the store's session git provenance part, which the
+	// distill_scan op reads (SPEC-0007 REQ "Session Git Provenance").
+	// Optional: nil answers an empty scan.
+	Provenance ProvenanceSource
+
 	SocketPath string
 	ConfigPath string // for the reload op
 	Version    string
@@ -216,6 +224,7 @@ func NewServer(opts Options) *Server {
 		notifier:        opts.Notifier,
 		triggers:        opts.Triggers,
 		skills:          opts.Skills,
+		provenance:      opts.Provenance,
 		socketPath:      opts.SocketPath,
 		configPath:      opts.ConfigPath,
 		version:         opts.Version,

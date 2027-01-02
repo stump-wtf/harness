@@ -77,7 +77,7 @@ func TestDaemonStreamIngestDeliversEachCallOnce(t *testing.T) {
 	reg.SetController(mgr)
 	t.Cleanup(mgr.Close)
 
-	obsOpts := daemonObserverOptions()
+	obsOpts := daemonObserverOptions(nil)
 	obsOpts.PollInterval = 10 * time.Millisecond
 	obs := newDaemonObserver(mgr, obsOpts)
 	// The wiring itself: a daemon whose observer exists but never installs the

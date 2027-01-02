@@ -106,7 +106,7 @@ func TestDaemonObserverDeliversForTheRealManager(t *testing.T) {
 		Messages: []rt.CrushMessage{{Role: "user", At: now, Parts: `[{"type":"text","data":{"text":"go"}}]`}},
 	})
 
-	obsOpts := daemonObserverOptions()
+	obsOpts := daemonObserverOptions(nil)
 	obsOpts.PollInterval = 10 * time.Millisecond
 	obs := startDaemonObserver(mgr, obsOpts)
 	t.Cleanup(obs.Stop)

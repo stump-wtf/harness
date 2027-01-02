@@ -202,7 +202,7 @@ type quotaDaemon struct {
 func newQuotaDaemon(t *testing.T, cfg *core.Config, at time.Time, withScheduler bool) *quotaDaemon {
 	t.Helper()
 	r := newBudgetRig(t, cfg, at)
-	obsOpts := daemonObserverOptions()
+	obsOpts := daemonObserverOptions(nil)
 	obsOpts.PollInterval = time.Hour // only an exit's own sync reads a store
 	// The daemon's order: the feed subscribes to an observer whose loop has
 	// not started yet, and the loop starts once everything has attached.
@@ -385,7 +385,7 @@ func TestDaemonQuotaWatchesBeforeThePollLoopStarts(t *testing.T) {
 	hermeticHome(t, tmp)
 	_, envFile := standIn(t, tmp, "crush", "crush-402")
 	r := newBudgetRig(t, tarsConfig(t, tmp, envFile), time.Date(2026, 10, 4, 0, 5, 0, 0, time.UTC))
-	obs := newDaemonObserver(r.mgr, daemonObserverOptions())
+	obs := newDaemonObserver(r.mgr, daemonObserverOptions(nil))
 	t.Cleanup(obs.Stop)
 	qf := startDaemonQuota(obs, r.mgr)
 	t.Cleanup(func() { stopDaemonQuota(qf, r.mgr) })
