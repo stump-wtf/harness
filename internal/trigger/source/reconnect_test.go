@@ -338,11 +338,10 @@ func TestLongOutageCatchesUp(t *testing.T) {
 }
 
 // TestIdleCutStreamsResetTheBackoff is the end-to-end regression guard for a
-// proxy that cancels idle streams at ~125 s. No single stream reaches the
-// 5-minute reset, so the old reset never fired and the delay ratcheted to the
-// ceiling, leaving the channel down most of the time; open time now
-// accumulates across consecutive healthy streams, so the delay returns to the
-// base within a few cycles.
+// proxy that cancels idle streams at ~125 s. Each stream outlives the
+// one-minute reset threshold, so every drop after a healthy stream retries at
+// the base delay instead of ratcheting toward the ceiling and leaving the
+// channel down most of the time.
 func TestIdleCutStreamsResetTheBackoff(t *testing.T) {
 	srv := testserver.New(testserver.Options{})
 	t.Cleanup(srv.Close)
@@ -371,11 +370,53 @@ func TestIdleCutStreamsResetTheBackoff(t *testing.T) {
 		opened(i + 2)
 	}
 
-	// The first two retries escalate (1 s, 2 s); by the third, 375 s of
-	// healthy open time has accumulated and the delay is back at the base.
-	// The old code gave 4 s there and kept climbing to the ceiling.
-	if got := clk.Slept(); len(got) < 3 || got[2] != channel.BackoffBase {
-		t.Errorf("third retry waited %v, want the %s base", got, channel.BackoffBase)
+	// Every drop followed a healthy stream, so every retry is at the base
+	// delay rather than climbing 1 s, 2 s, 4 s toward the ceiling.
+	if got := clk.Slept(); len(got) < 4 {
+		t.Errorf("recorded retries %v, want 4", got)
+	} else {
+		for i, d := range got[:4] {
+			if d != channel.BackoffBase {
+				t.Errorf("retry %d waited %s, want the %s base", i+1, d, channel.BackoffBase)
+			}
+		}
+	}
+}
+
+// TestShortFlapStreamsStillEscalate is the other half of the reset rule: a
+// stream that opens and dies within seconds has not recovered, so the ladder
+// still climbs rather than reconnecting tight in a loop.
+func TestShortFlapStreamsStillEscalate(t *testing.T) {
+	srv := testserver.New(testserver.Options{})
+	t.Cleanup(srv.Close)
+
+	clk := newClock()
+	cfg := channelCfg(srv.URL, true, "sweep")
+	_, states := reconnectManager(t, &fakeRunner{}, func() *core.Config { return cfg }, clk)
+
+	opened := func(n int) {
+		waitFor(t, 5*time.Second, fmt.Sprintf("the source has connected %d times", n), func() bool {
+			count := 0
+			for _, s := range states.snapshot() {
+				if s == trigger.StateConnected {
+					count++
+				}
+			}
+			return count == n
+		})
+	}
+	opened(1)
+
+	for i := 0; i < 2; i++ {
+		// The stream is READ for 2 s, well under the one-minute threshold.
+		clk.Advance(2 * time.Second)
+		srv.CloseStreams()
+		opened(i + 2)
+	}
+
+	got := clk.Slept()
+	if len(got) < 2 || got[0] != channel.BackoffBase || got[1] != 2*channel.BackoffBase {
+		t.Errorf("retries after 2 s flaps = %v, want [%s %s]", got, channel.BackoffBase, 2*channel.BackoffBase)
 	}
 }
 
