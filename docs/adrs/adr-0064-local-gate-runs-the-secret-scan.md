@@ -55,10 +55,11 @@ follow-up, not part of this decision.
 
 ## Consequences
 
-- Authors need gitleaks (v8.19 or newer, for the `git` subcommand the gate
-  calls) installed for a complete local `make check`; the
-  gate says so instead of passing short. CI needs no change for coverage:
-  the dedicated secrets stage runs the scan on every run.
+- Authors need the pinned gitleaks (v8.30.1, matching GITLEAKS_VERSION in
+  `stump.wtf/ci`'s versions.env, so local and CI scan with the same rule set
+  — issue #1057) installed for a complete local `make check`; the gate says
+  so instead of passing short. CI needs no change for coverage: the
+  dedicated secrets stage runs the scan on every run.
 - `make check` grows by a few seconds locally (a history scan of this repo
   is about 3s warm). The CI build job runs in the shared runner image,
   which has no gitleaks, so it warns and skips the scan there instead of

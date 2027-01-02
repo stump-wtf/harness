@@ -40,6 +40,17 @@ BIN       := harness
 # to make a deliberate downgrade (a revert) pass: make check MOD_BASE_REF=
 MOD_BASE_REF ?= origin/main
 
+# gitleaks the local `scan` target runs, pinned to the version the shared
+# secret-scan gate pins (GITLEAKS_VERSION in stump.wtf/ci versions.env) so
+# local and CI scan with the same rule set. gitleaks' generic-api-key rule
+# has changed between releases — 8.30 flags two synthetic test fixtures that
+# older rules let through (issue #1057) — and a local scan running different
+# rules than CI is how a finding becomes invisible until it wedges a PR.
+# The shared gate exports its own GITLEAKS_VERSION into the environment;
+# honouring it here keeps a fleet bump working without a commit in this repo.
+GITLEAKS_VERSION ?= 8.30.1
+GITLEAKS_BIN     ?= gitleaks
+
 .PHONY: all build check lint fmt vet tidy-check mod-downgrade-check goflags-check test race fuzz scan tidy clean run daemon install version release-snapshot release-check
 
 # The default "did I break it" loop.
@@ -62,20 +73,27 @@ check: scan lint test race fuzz
 # dies in five seconds reading like a CI outage: a failed `uses:` callee is
 # recorded on the no-step wrapper job as "job not started" (issue #1015).
 # Scans history, so run it from a branch that carries the branch's history.
-# Locally a missing gitleaks fails the gate with an install hint; the `git`
-# subcommand needs gitleaks v8.19+, and an older one fails the gate with
-# its own unknown-command error, which is loud enough. On a runner
-# (RUNNER_OS is set in the job container) it warns loudly and
-# skips, because the shared runner image ships no gitleaks and the
-# pipeline's dedicated secrets stage already ran the same scan earlier in
-# the run.
+# Locally a missing gitleaks fails the gate with an install hint. A binary
+# other than the pinned GITLEAKS_VERSION fails the gate too, naming both
+# versions: the scan is only "the same call CI runs" when the rule set is the
+# same (issue #1057). On a runner (RUNNER_OS is set in the job container) a
+# missing gitleaks warns loudly and skips, because the shared runner image
+# ships none and the pipeline's dedicated secrets stage already ran the same
+# scan earlier in the run.
 scan:
-	@if command -v gitleaks >/dev/null 2>&1; then \
-		gitleaks git . --no-banner --verbose --redact --gitleaks-ignore-path .gitleaksignore; \
+	@gl="$(GITLEAKS_BIN)"; \
+	want="$(GITLEAKS_VERSION)"; want="$${want#v}"; \
+	if command -v "$$gl" >/dev/null 2>&1; then \
+		got=$$("$$gl" version 2>/dev/null | head -n 1); got="$${got#v}"; \
+		if [ "$$got" != "$$want" ]; then \
+			echo "scan: gitleaks $${got:-unknown} is installed, but this repo pins $$want (the version the shared secret-scan gate runs, stump.wtf/ci versions.env). Local and CI must scan with the same rules; install gitleaks v$$want (https://github.com/gitleaks/gitleaks) and re-run"; \
+			exit 1; \
+		fi; \
+		"$$gl" git . --no-banner --verbose --redact --gitleaks-ignore-path .gitleaksignore; \
 	elif [ -n "$$RUNNER_OS" ]; then \
 		echo "scan: WARNING: gitleaks is not installed in this runner image, so the check skips the scan here; the pipeline's dedicated secrets stage (stump.wtf/ci gitleaks.yaml) runs the same scan on this run"; \
 	else \
-		echo "scan: gitleaks is not installed; the local gate is incomplete without it. Install gitleaks v8.19 or newer (https://github.com/gitleaks/gitleaks) and re-run"; \
+		echo "scan: gitleaks is not installed; the local gate is incomplete without it. Install gitleaks v$$want (https://github.com/gitleaks/gitleaks) and re-run"; \
 		exit 1; \
 	fi
 
